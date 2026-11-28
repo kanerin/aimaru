@@ -9,6 +9,7 @@ import 'package:aimaru/models/models.dart';
 import 'package:aimaru/screens/bug_report_screen.dart';
 import 'package:aimaru/services/bug_report_service.dart';
 import 'package:aimaru/services/storage_service.dart';
+import 'package:aimaru/widgets/image_load_error.dart';
 
 // StorageServiceは本番実装がFirebaseStorage.instanceに触れるため、
 // アップロード先だけを差し替えたフェイクをサブクラスとして用意する。
@@ -164,6 +165,24 @@ void main() {
     expect(find.text('対応中'), findsOneWidget);
     expect(find.text('ダークモードが欲しい'), findsOneWidget);
     expect(find.text('対応済み'), findsOneWidget);
+  });
+
+  testWidgets('送った報告の添付画像が読み込めないときは、空白ではなく読み込み失敗の表示にする', (tester) async {
+    final reports = [
+      BugReportRecord(
+        id: 'r1',
+        summary: '画像付きの報告',
+        classification: 'bug',
+        status: 'pending',
+        createdAt: DateTime(2026, 1, 1),
+        imageUrls: const ['https://example.invalid/a.jpg'],
+      ),
+    ];
+    await tester.pumpWidget(wrap(dummyService(), myReportsStreamOverride: Stream.value(reports)));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ImageLoadError), findsOneWidget);
   });
 
   testWidgets('見送られた報告には大まかな理由を表示する', (tester) async {
