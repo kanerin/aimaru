@@ -8,6 +8,7 @@ import '../services/google_calendar_service.dart';
 import '../services/settings_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/event_datetime_fields.dart';
+import '../widgets/image_load_error.dart';
 import '../widgets/section_label.dart';
 import '../widgets/thumb_remove_button.dart';
 
@@ -382,7 +383,11 @@ class _ImageThumb extends StatelessWidget {
       ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: url != null
-            ? Image.network(url!, width: 72, height: 72, fit: BoxFit.cover)
+            ? Image.network(
+                url!, width: 72, height: 72, fit: BoxFit.cover,
+                // 読み込めないとサムネが空白になり、写真が付いているのか分からない
+                errorBuilder: (_, __, ___) => const ImageLoadError(width: 72, height: 72),
+              )
             : Image.file(file!, width: 72, height: 72, fit: BoxFit.cover),
       ),
       Positioned(

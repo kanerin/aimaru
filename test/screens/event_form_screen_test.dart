@@ -14,6 +14,7 @@ import 'package:aimaru/services/event_service.dart';
 import 'package:aimaru/services/google_calendar_service.dart';
 import 'package:aimaru/services/settings_service.dart';
 import 'package:aimaru/services/storage_service.dart';
+import 'package:aimaru/widgets/image_load_error.dart';
 
 // StorageService/GoogleCalendarServiceは本番実装がFirebase/Google APIに
 // 触れるため、必要なメソッドだけを差し替えたフェイクをサブクラスとして用意する
@@ -137,6 +138,18 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('起点画面'), findsNothing); // フォームが開いている
+  });
+
+  testWidgets('既存の写真が読み込めないときは、サムネが空白ではなく読み込み失敗の表示になる', (tester) async {
+    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final existing = buildExisting().copyWith(imageUrls: ['https://example.invalid/a.jpg']);
+    await openForm(tester, existing: existing);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ImageLoadError), findsOneWidget);
   });
 
   testWidgets('写真追加ボタンはスクリーンリーダー向けに「写真を追加」ラベルのボタンとして公開される', (tester) async {

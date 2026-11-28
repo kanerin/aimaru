@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/bug_report_service.dart';
 import '../services/storage_service.dart';
 import '../utils/app_theme.dart';
+import '../widgets/image_load_error.dart';
 import '../widgets/section_label.dart';
 import '../widgets/thumb_remove_button.dart';
 
@@ -299,7 +300,10 @@ class _MyReportsList extends StatelessWidget {
                 separatorBuilder: (_, __) => const SizedBox(width: 6),
                 itemBuilder: (_, i) => ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.network(report.imageUrls[i], width: 48, height: 48, fit: BoxFit.cover),
+                  child: Image.network(
+                    report.imageUrls[i], width: 48, height: 48, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const ImageLoadError(width: 48, height: 48),
+                  ),
                 ),
               ),
             ),
