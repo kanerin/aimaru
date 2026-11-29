@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../services/couple_service.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/clipboard_copy.dart';
 import '../models/models.dart';
 import '../services/deep_link_service.dart';
 import '../widgets/pairing_preview_cards.dart';
@@ -54,6 +54,14 @@ class _PairingScreenState extends State<PairingScreen>
         context.go('/home');
       }
     }, onError: (Object e) => debugPrint('pairing watch failed: $e'));
+  }
+
+  Future<void> _copy(String text, String successMessage) async {
+    final ok = await copyToClipboard(text);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? successMessage : copyFailedMessage)),
+    );
   }
 
   Future<void> _loadCode() async {
@@ -287,12 +295,7 @@ class _PairingScreenState extends State<PairingScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               OutlinedButton.icon(
-                onPressed: _myCode == null ? null : () {
-                  Clipboard.setData(ClipboardData(text: _myCode!));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('コードをコピーしました')),
-                  );
-                },
+                onPressed: _myCode == null ? null : () => _copy(_myCode!, 'コードをコピーしました'),
                 icon: const Icon(Icons.copy, size: 16),
                 label: const Text('コード'),
                 style: OutlinedButton.styleFrom(
@@ -302,12 +305,7 @@ class _PairingScreenState extends State<PairingScreen>
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(
-                onPressed: link == null ? null : () {
-                  Clipboard.setData(ClipboardData(text: link));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('リンクをコピーしました')),
-                  );
-                },
+                onPressed: link == null ? null : () => _copy(link, 'リンクをコピーしました'),
                 icon: const Icon(Icons.link, size: 16),
                 label: const Text('リンク'),
                 style: OutlinedButton.styleFrom(

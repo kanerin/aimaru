@@ -90,6 +90,32 @@ void main() {
     expect(find.text('リンクをコピーしました'), findsOneWidget);
   });
 
+  testWidgets('クリップボードへ書き込めないときは「コピーしました」と出さず失敗を伝える', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          throw PlatformException(code: 'denied');
+        }
+        return null;
+      },
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+
+    final service = _FakeCalendarFeedService(fetchUrl: () async => sampleUrl);
+
+    await tester.pumpWidget(wrap(service));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('リンクをコピー'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('リンクをコピーしました'), findsNothing);
+    expect(find.text('コピーできませんでした。もう一度お試しください'), findsOneWidget);
+  });
+
   testWidgets('作り直すと確認ダイアログを経て新しいURLに差し替わる', (tester) async {
     const newUrl = 'https://us-central1-aimaru-7eb2e.cloudfunctions.net/calendarFeed?uid=u1&token=new';
     final service = _FakeCalendarFeedService(

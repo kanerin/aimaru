@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -13,6 +12,7 @@ import '../services/storage_service.dart';
 import '../services/couple_service.dart';
 import '../services/image_save_service.dart';
 import '../utils/app_theme.dart';
+import '../utils/clipboard_copy.dart';
 import '../utils/chat_date_divider.dart';
 import '../utils/chat_read_status.dart';
 import '../widgets/circular_action_button.dart';
@@ -207,10 +207,14 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  void _copyText(String text) {
-    Clipboard.setData(ClipboardData(text: text));
+  Future<void> _copyText(String text) async {
+    final ok = await copyToClipboard(text);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('コピーしました'), duration: Duration(seconds: 1)),
+      SnackBar(
+        content: Text(ok ? 'コピーしました' : copyFailedMessage),
+        duration: const Duration(seconds: 1),
+      ),
     );
   }
 

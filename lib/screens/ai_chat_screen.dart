@@ -11,6 +11,7 @@ import '../../services/google_calendar_cache_service.dart';
 import '../../services/notification_settings_service.dart';
 import '../../services/shopping_list_service.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/clipboard_copy.dart';
 import '../../utils/recurring_events.dart';
 import '../../widgets/circular_action_button.dart';
 
@@ -673,10 +674,14 @@ class _AiChatScreenState extends State<AiChatScreen> with WidgetsBindingObserver
     );
   }
 
-  void _copyMessage(String text) {
-    Clipboard.setData(ClipboardData(text: text));
+  Future<void> _copyMessage(String text) async {
+    final ok = await copyToClipboard(text);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('コピーしました'), duration: Duration(seconds: 1)),
+      SnackBar(
+        content: Text(ok ? 'コピーしました' : copyFailedMessage),
+        duration: const Duration(seconds: 1),
+      ),
     );
   }
 

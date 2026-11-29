@@ -840,6 +840,8 @@ initStateと月送りのどちらからも結果を待たないため拾い手�
 
 2026-11-27、起動時の`ThemeController.load()`・`AppLockController.load()`（`main()`が`runApp`の前に`await`する）が端末ストレージ（SharedPreferences）の読み出し失敗を捕まえておらず、失敗すると`runApp`に到達できずアプリが起動しない経路を直した（reduce-debt枠、本PR）。どちらも失敗は`debugPrint`に残して既定値で起動する（テーマは既定色。アプリロックは設定もPINも読めず解除手段が無いため、ロック無しで起動）。`test/services/theme_controller_test.dart`・`test/services/app_lock_controller_test.dart`に失敗時のテストを追加した（`flutter analyze`・`flutter test`（903件）通過）。
 
+2026-11-29、クリップボードへのコピー（予定フィードのリンク・トークとAIチャットの吹き出し・ペアリングの招待コード/リンクの5箇所）が`Clipboard.setData`の失敗を捕まえておらず、端末がクリップボードへの書き込みを拒否すると拾い手のない非同期例外になり、しかも結果に関係なく「コピーしました」と表示していた経路を直した（reduce-debt枠、本PR）。`lib/utils/clipboard_copy.dart`の`copyToClipboard`（失敗はfalse）に集約し、失敗時は「コピーできませんでした。もう一度お試しください」を出す。`test/utils/clipboard_copy_test.dart`と`test/screens/calendar_feed_screen_test.dart`に失敗テストを追加した（`flutter analyze`・`flutter test`（910件）通過）。これで`lib/`の「結果を待たない・捕まえない」非同期呼び出しの洗い出しは一巡した。
+
 ### P2 — 余力があれば
 
 | # | 課題 | 対応する要件 |
