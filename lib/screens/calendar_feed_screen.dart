@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../services/calendar_feed_service.dart';
 import '../utils/app_theme.dart';
+import '../utils/clipboard_copy.dart';
 
 // ── 外部カレンダーで見る（iCalendar購読フィード）─────────────────
 // TimeTreeは「設定 → カレンダー情報 → iCal URLをコピー」で、Googleカレンダーや
@@ -31,10 +31,10 @@ class _CalendarFeedScreenState extends State<CalendarFeedScreen> {
   }
 
   Future<void> _copy(String url) async {
-    await Clipboard.setData(ClipboardData(text: url));
+    final ok = await copyToClipboard(url);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('リンクをコピーしました')),
+      SnackBar(content: Text(ok ? 'リンクをコピーしました' : copyFailedMessage)),
     );
   }
 
