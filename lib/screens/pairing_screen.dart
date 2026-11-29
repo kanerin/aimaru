@@ -238,7 +238,7 @@ class _PairingScreenState extends State<PairingScreen>
           const Spacer(),
 
           const Text(
-            '彼女に渡す招待コード',
+            'パートナーに渡す招待コード',
             style: TextStyle(fontSize: 14, color: AppColors.textSecond),
           ),
           const SizedBox(height: 20),
@@ -319,7 +319,7 @@ class _PairingScreenState extends State<PairingScreen>
           const Spacer(),
 
           const Text(
-            '彼女がQRを読み取るかリンクを開くと\n2人の共有カレンダーが始まります ✦',
+            'パートナーがQRを読み取るかリンクを開くと\n2人の共有カレンダーが始まります ✦',
             style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.8),
             textAlign: TextAlign.center,
           ),
@@ -340,7 +340,7 @@ class _PairingScreenState extends State<PairingScreen>
           const Spacer(),
 
           const Text(
-            '彼氏から受け取ったコードを入力',
+            'パートナーから受け取ったコードを入力',
             style: TextStyle(fontSize: 14, color: AppColors.textSecond),
           ),
           const SizedBox(height: 24),

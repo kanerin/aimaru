@@ -54,6 +54,18 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('案内文言は性別を決め打ちせず「パートナー」で統一する', (tester) async {
+    await tester.pumpWidget(wrap());
+    await tester.pump();
+    expect(find.text('パートナーに渡す招待コード'), findsOneWidget);
+    expect(find.textContaining('パートナーがQRを読み取る'), findsOneWidget);
+    expect(find.textContaining('彼女'), findsNothing);
+
+    await openJoinTab(tester);
+    expect(find.text('パートナーから受け取ったコードを入力'), findsOneWidget);
+    expect(find.textContaining('彼氏'), findsNothing);
+  });
+
   testWidgets('コードが取得できたら間隔を空けて表示する', (tester) async {
     await tester.pumpWidget(wrap());
     await tester.pump();
