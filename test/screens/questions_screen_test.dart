@@ -485,4 +485,17 @@ void main() {
       expect(find.text('コメントする'), findsNothing);
     });
   });
+
+  testWidgets('回答欄は500文字までで、残り文字数が表示される', (tester) async {
+    await pumpScreen(tester, Stream.value(const <QuestionAnswer>[]));
+    await tester.pump();
+
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.maxLength, 500);
+    expect(find.text('0/500'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'あ' * 600);
+    await tester.pump();
+    expect(find.text('500/500'), findsOneWidget);
+  });
 }

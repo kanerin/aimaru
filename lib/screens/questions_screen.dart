@@ -79,6 +79,8 @@ class _QuestionsScreenState extends State<QuestionsScreen> {
   String get _partnerUid =>
       widget.memberIds.firstWhere((id) => id != _uid, orElse: () => '');
 
+  static const answerMaxLength = 500;
+
   final _answerController = TextEditingController();
   bool _submitting = false;
 
@@ -278,6 +280,9 @@ class _QuestionsScreenState extends State<QuestionsScreen> {
       TextField(
         controller: _answerController,
         maxLines: 3,
+        // 回答は送信後に編集できないため、書き込み中に上限と残りが分かるようにする。
+        // コメント欄（QuestionCommentThread）と同じ上限に揃える。
+        maxLength: answerMaxLength,
         style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
         decoration: const InputDecoration(hintText: '答えを入力'),
       ),
