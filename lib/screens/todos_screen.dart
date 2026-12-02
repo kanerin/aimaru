@@ -12,6 +12,9 @@ import 'event_form_screen.dart';
 // 日付がまだ決まっていないアイデアの置き場。カレンダーの予定にするほど
 // 確定していない「今度やりたいこと」を、ペアで持ち寄って眺められるようにする。
 class TodosScreen extends StatefulWidget {
+  /// 追加欄の入力文字数の上限。
+  static const inputMaxLength = 100;
+
   final String coupleId;
   // テストからエラー/データを直接流し込むための注入ポイント。
   // 未指定時は本番のFirestoreストリームを使う。
@@ -206,9 +209,11 @@ class _TodosScreenState extends State<TodosScreen> {
               Expanded(
                 child: TextField(
                   controller: _controller,
+                  maxLength: TodosScreen.inputMaxLength,
                   style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
                   decoration: const InputDecoration(
                     hintText: '今度やりたいことを入力...',
+                    counterText: '',
                     contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
                   onSubmitted: (_) => _add(),

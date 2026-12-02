@@ -12,6 +12,10 @@ import '../widgets/confirm_delete_dialog.dart';
 // 無い差別化要素。todos（やりたいことリスト）とは別に、
 // 日用品・食材の買い出しを2人で共有する。
 class ShoppingListScreen extends StatefulWidget {
+  /// 品名・数量の入力文字数の上限。
+  static const titleMaxLength = 100;
+  static const quantityMaxLength = 20;
+
   final String coupleId;
   // テストからエラー/データを直接流し込むための注入ポイント。
   // 未指定時は本番のFirestoreストリームを使う。
@@ -201,9 +205,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 flex: 3,
                 child: TextField(
                   controller: _titleController,
+                  maxLength: ShoppingListScreen.titleMaxLength,
                   style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
                   decoration: const InputDecoration(
                     hintText: '買うもの...',
+                    counterText: '',
                     contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
                   onSubmitted: (_) => _add(),
@@ -214,9 +220,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 flex: 2,
                 child: TextField(
                   controller: _quantityController,
+                  maxLength: ShoppingListScreen.quantityMaxLength,
                   style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
                   decoration: const InputDecoration(
                     hintText: '数量',
+                    counterText: '',
                     contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
                   onSubmitted: (_) => _add(),

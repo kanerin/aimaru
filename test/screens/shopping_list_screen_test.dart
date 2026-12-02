@@ -343,6 +343,26 @@ void main() {
 
     await controller.close();
   });
+
+  testWidgets('品名・数量は上限を超える文字数を入力できない', (tester) async {
+    final controller = StreamController<List<ShoppingItem>>();
+    await tester.pumpWidget(wrap(controller.stream));
+    controller.add(const []);
+    await tester.pump();
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'あ' * (ShoppingListScreen.titleMaxLength + 50));
+    await tester.enterText(fields.at(1), '1' * (ShoppingListScreen.quantityMaxLength + 10));
+    await tester.pump();
+
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text.length,
+        ShoppingListScreen.titleMaxLength);
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text.length,
+        ShoppingListScreen.quantityMaxLength);
+
+    await controller.close();
+  });
+
 }
 
 class _ThrowingShoppingListService extends ShoppingListService {
