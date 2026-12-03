@@ -309,6 +309,26 @@ void main() {
     await itemsController.close();
     await reservedController.close();
   });
+
+  testWidgets('品名・リンクは上限を超える文字数を入力できない', (tester) async {
+    final controller = StreamController<List<WishlistItem>>();
+    await tester.pumpWidget(wrap(controller.stream));
+    controller.add(const []);
+    await tester.pump();
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'あ' * (WishlistScreen.textMaxLength + 50));
+    await tester.enterText(fields.at(1), 'a' * (WishlistScreen.urlMaxLength + 50));
+    await tester.pump();
+
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text.length,
+        WishlistScreen.textMaxLength);
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text.length,
+        WishlistScreen.urlMaxLength);
+
+    await controller.close();
+  });
+
 }
 
 class _ThrowingWishlistService extends WishlistService {

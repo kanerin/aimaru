@@ -14,6 +14,10 @@ import '../widgets/confirm_delete_dialog.dart';
 // ——サプライズを壊さないための設計（firestore.rulesのwishlistReservations
 // を参照）。TimeTreeにはこの概念自体が無い差別化要素。
 class WishlistScreen extends StatefulWidget {
+  /// 品名・リンクの入力文字数の上限。
+  static const textMaxLength = 100;
+  static const urlMaxLength = 500;
+
   final String coupleId;
   final List<String> memberIds;
   final String partnerName;
@@ -184,9 +188,11 @@ class _WishlistScreenState extends State<WishlistScreen> {
               children: [
                 TextField(
                   controller: _textController,
+                  maxLength: WishlistScreen.textMaxLength,
                   style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
                   decoration: const InputDecoration(
                     hintText: '欲しいもの...',
+                    counterText: '',
                     contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
                   onSubmitted: (_) => _add(),
@@ -196,9 +202,11 @@ class _WishlistScreenState extends State<WishlistScreen> {
                   Expanded(
                     child: TextField(
                       controller: _urlController,
+                      maxLength: WishlistScreen.urlMaxLength,
                       style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
                       decoration: const InputDecoration(
                         hintText: 'リンク（任意）',
+                        counterText: '',
                         contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       ),
                       onSubmitted: (_) => _add(),

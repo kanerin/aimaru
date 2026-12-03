@@ -392,6 +392,23 @@ void main() {
 
     await controller.close();
   });
+
+  testWidgets('追加欄は上限を超える文字数を入力できず、カウンターも出さない', (tester) async {
+    final controller = StreamController<List<TodoItem>>();
+    await tester.pumpWidget(wrap(controller.stream));
+    controller.add(const []);
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), 'あ' * (TodosScreen.inputMaxLength + 50));
+    await tester.pump();
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text.length, TodosScreen.inputMaxLength);
+    expect(find.text('${TodosScreen.inputMaxLength}/${TodosScreen.inputMaxLength}'), findsNothing);
+
+    await controller.close();
+  });
+
 }
 
 class _ThrowingTodoService extends TodoService {
