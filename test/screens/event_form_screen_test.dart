@@ -190,6 +190,44 @@ void main() {
     expect(find.text('新しい予定'), findsOneWidget);
   });
 
+  testWidgets('何も入力せずに戻る操作をしても、確認なしで閉じる', (tester) async {
+    await openForm(tester);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('入力を破棄しますか？'), findsNothing);
+    expect(find.text('起点画面'), findsOneWidget);
+  });
+
+  testWidgets('入力途中で戻る操作をすると確認が出て、「編集を続ける」ならフォームに留まる', (tester) async {
+    await openForm(tester);
+    await tester.enterText(find.byType(TextField).first, '水族館デート');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('入力を破棄しますか？'), findsOneWidget);
+
+    await tester.tap(find.text('編集を続ける'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('新しい予定'), findsOneWidget);
+    expect(find.text('水族館デート'), findsOneWidget);
+  });
+
+  testWidgets('入力途中で戻る操作をして「破棄する」を選ぶと、保存されずに閉じる', (tester) async {
+    await openForm(tester);
+    await tester.enterText(find.byType(TextField).first, '水族館デート');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('破棄する'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('起点画面'), findsOneWidget);
+    expect((await eventsRef().get()).docs, isEmpty);
+  });
+
   testWidgets('タイトルを入力して保存すると予定が作成され、前の画面に戻る', (tester) async {
     await openForm(tester);
 
