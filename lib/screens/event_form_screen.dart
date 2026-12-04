@@ -84,9 +84,52 @@ class _EventFormScreenState extends State<EventFormScreen> {
 
   bool get _isEdit => widget.existing != null;
 
+  // 入力途中で戻る操作を確認するため、開いた時点の値を覚えておく。
+  late final String _initialTitle    = _titleCtrl.text;
+  late final DateTime _initialDate   = _date;
+  late final DateTime _initialEnd    = _endDate;
+  late final EventType _initialType  = _type;
+  late final bool _initialRecurring  = _recurring;
+  late final bool _initialAllDay     = _allDay;
+  late final EventVisibility _initialVisibility = _visibility;
+  late final int _initialNewImageCount = _newImages.length;
+  late final int _initialExistingImageCount = _existingImages.length;
+
+  // Googleカレンダー同期は既定値が非同期で入るため、変更扱いにしない。
+  bool get _isDirty =>
+      _titleCtrl.text != _initialTitle ||
+      _locationCtrl.text != (widget.existing?.location ?? '') ||
+      _memoCtrl.text != (widget.existing?.memo ?? '') ||
+      _date != _initialDate ||
+      _endDate != _initialEnd ||
+      _type != _initialType ||
+      _recurring != _initialRecurring ||
+      _allDay != _initialAllDay ||
+      _visibility != _initialVisibility ||
+      _newImages.length != _initialNewImageCount ||
+      _existingImages.length != _initialExistingImageCount;
+
+  Future<void> _confirmDiscard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('入力を破棄しますか？'),
+        content: const Text('保存していない変更は失われます。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('編集を続ける')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('破棄する')),
+        ],
+      ),
+    );
+    if (discard == true && mounted) Navigator.of(context).pop();
+  }
+
   @override
   void initState() {
     super.initState();
+    // late final は最初のアクセス時に評価されるため、入力が始まる前に開いた時点の値を確定させる。
+    _initialTitle; _initialDate; _initialEnd; _initialType; _initialRecurring;
+    _initialAllDay; _initialVisibility; _initialNewImageCount; _initialExistingImageCount;
     if (widget.existing != null) {
       _syncGoogle = widget.existing!.googleCalendarEventId != null;
     } else {
@@ -204,7 +247,19 @@ class _EventFormScreenState extends State<EventFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      // 入力途中（未保存）で戻る操作をしたときだけ、破棄の確認を挟む。
+      // テキスト入力ではbuildが走らないため、canPopは固定でfalseにして都度判定する。
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_saving || !_isDirty) {
+          Navigator.of(context).pop();
+        } else {
+          _confirmDiscard();
+        }
+      },
+      child: Scaffold(
       backgroundColor: AppColors.navy,
       appBar: AppBar(
         title: Text(_isEdit ? '予定を編集' : '新しい予定'),
@@ -365,7 +420,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
         ],
         ),
       ),
-    );
+    ));
   }
 }
 
