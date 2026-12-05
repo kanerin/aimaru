@@ -1002,6 +1002,8 @@ GitHub Issueへ起票してrejected（out_of_scope）にする。人間がその
 メンションして初めて`claude-mention.yml`が実装する。cronの頻度も1日2回から
 5時間おきへ変更した。
 
+2026-12-05、`NotificationService`の購読4本（`onMessage`・`onMessageOpenedApp`・`onTokenRefresh`・ログイン状態）が`onError`を持たず、ストリームがエラーを流すと拾い手のない非同期例外になる経路を直した（reduce-debt枠、本PR）。失敗は`debugPrint`に残し、以降の通知・トークン保存は続ける。`test/services/notification_service_test.dart`に2件追加した（`flutter analyze`・`flutter test`通過）。
+
 2026-09-10、`propose-feature.yml`の方針を「市場動向調査に基づく新機能の追加」から
 「既存機能のUX・完成度の磨き込み」へ転換した（ユーザー本人の指示）。2026-08-14の
 自動実装化以降、この枠は買い物リスト・家事分担・共有日記・きょうの気分・ふたりの質問の
