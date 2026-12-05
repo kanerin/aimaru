@@ -133,6 +133,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('タイトル・場所・メモは文字数の上限を超えて入力できない', (tester) async {
+    await openForm(tester);
+
+    TextField fieldWithHint(String hint) => tester.widget<TextField>(find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == hint));
+
+    await tester.enterText(find.widgetWithText(TextField, '').first, 'あ' * 200);
+    await tester.pump();
+    expect(fieldWithHint('タイトル（例: 水族館デート）').controller!.text.length,
+        EventFormScreen.titleMaxLength);
+
+    await tester.scrollUntilVisible(find.text('メモ（任意）'), 100,
+        scrollable: find.byType(Scrollable).first);
+    await tester.enterText(find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == '例: 新江ノ島水族館'), 'い' * 200);
+    await tester.enterText(find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == 'メモを書く...'), 'う' * 2000);
+    await tester.pump();
+    expect(fieldWithHint('例: 新江ノ島水族館').controller!.text.length,
+        EventFormScreen.locationMaxLength);
+    expect(fieldWithHint('メモを書く...').controller!.text.length,
+        EventFormScreen.memoMaxLength);
+  });
+
   testWidgets('Googleカレンダー同期の既定値の読み出しに失敗しても、例外にならずフォームが開く', (tester) async {
     await openForm(tester, settingsService: _ThrowingSettingsService());
 
@@ -340,6 +364,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.drag(find.byType(ListView).first, const Offset(0, -150));
+    await tester.pump();
     await tester.tap(find.byIcon(Icons.add_photo_alternate_outlined));
     await tester.pump();
     await tester.pump();
