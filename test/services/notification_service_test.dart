@@ -239,6 +239,23 @@ void main() {
       expect(find.text('タブ: questions'), findsOneWidget);
     });
 
+    testWidgets('通知のストリームがエラーになっても例外は漏れず、以降のタップは質問タブを開く', (tester) async {
+      await pumpApp(tester);
+      await NotificationService.forTest(
+        messages: messages,
+        registerDevice: () async {},
+        homeTabs: homeTabs,
+      ).init(scaffoldMessengerKey: messengerKey, router: router);
+
+      messages.foreground.addError(Exception('stream-failed'));
+      messages.opened.addError(Exception('stream-failed'));
+      await tester.pump();
+
+      messages.opened.add(_questionMessage);
+      await tester.pumpAndSettle();
+      expect(find.text('タブ: questions'), findsOneWidget);
+    });
+
     testWidgets('通知からの起動の取得に失敗しても、以降のタップは質問タブを開く', (tester) async {
       await pumpApp(tester);
       messages.initial = () async => throw Exception('getInitialMessage');
@@ -447,6 +464,19 @@ void main() {
       refresh.add('token-3');
       await Future<void>.delayed(Duration.zero);
       expect(saved, containsAll(['token-2', 'token-3']));
+    });
+
+    test('トークン更新・ログイン状態のストリームがエラーになっても例外は漏れず、後続の通知で保存される', () async {
+      await register(getToken: () async => 'token-6');
+
+      refresh.addError(Exception('refresh-failed'));
+      loggedIn.addError(Exception('auth-failed'));
+      await Future<void>.delayed(Duration.zero);
+
+      loggedIn.add(true);
+      refresh.add('token-7');
+      await Future<void>.delayed(Duration.zero);
+      expect(saved, containsAll(['token-6', 'token-7']));
     });
 
     test('保存（Firestore書き込み）が失敗しても例外は漏れず、次のトークン更新は保存される', () async {

@@ -145,8 +145,9 @@ class NotificationService {
     // なっていた。成功する場合も書き込みが終わるまでタップが拾われず
     // （onMessageOpenedAppはbroadcastなので、購読前のタップは捨てられる）、
     // 通知から起動したときの質問画面への遷移も遅れていた。
-    _messages.onMessage.listen(_onForegroundMessage);
-    _messages.onMessageOpenedApp.listen(_onMessageTap);
+    // ストリームのエラーを握らないと、拾い手のない非同期例外になる。
+    _messages.onMessage.listen(_onForegroundMessage, onError: _logStreamError('通知の受信'));
+    _messages.onMessageOpenedApp.listen(_onMessageTap, onError: _logStreamError('通知のタップ'));
     try {
       final initialMessage = await _messages.getInitialMessage();
       if (initialMessage != null) _onMessageTap(initialMessage);
@@ -187,7 +188,7 @@ class NotificationService {
       } catch (e, st) {
         debugPrint('[FCMトークン更新の保存に失敗] $e\n$st');
       }
-    });
+    }, onError: _logStreamError('FCMトークン更新の購読'));
 
     try {
       await requestPermission();
@@ -203,8 +204,12 @@ class NotificationService {
       } catch (e, st) {
         debugPrint('[FCMトークンの保存に失敗] $e\n$st');
       }
-    });
+    }, onError: _logStreamError('ログイン状態の購読'));
   }
+
+  // 通知まわりのストリームのエラーは補助機能の失敗なので、ログに残して画面は止めない。
+  void Function(Object, StackTrace) _logStreamError(String what) =>
+      (Object e, StackTrace st) => debugPrint('[$whatでエラー] $e\n$st');
 
   Future<void> _saveToken(String token) async {
     final uid = _auth.currentUser?.uid;
