@@ -14,6 +14,11 @@ import '../widgets/thumb_remove_button.dart';
 
 // ── 予定の新規作成・編集フォーム（共用）───────────────
 class EventFormScreen extends StatefulWidget {
+  /// 入力欄の文字数上限。巨大な文字列がカレンダー表示や通知本文を壊すのを防ぐ。
+  static const titleMaxLength = 100;
+  static const locationMaxLength = 100;
+  static const memoMaxLength = 1000;
+
   final String coupleId;
   final AimaruEvent? existing;   // null なら新規作成
   final DateTime? initialDate;
@@ -283,8 +288,9 @@ class _EventFormScreenState extends State<EventFormScreen> {
         children: [
           TextField(
             controller: _titleCtrl,
+            maxLength: EventFormScreen.titleMaxLength,
             style: const TextStyle(fontSize: 16, color: AppColors.textPrimary),
-            decoration: const InputDecoration(hintText: 'タイトル（例: 水族館デート）'),
+            decoration: const InputDecoration(hintText: 'タイトル（例: 水族館デート）', counterText: ''),
           ),
           const SizedBox(height: 16),
 
@@ -347,8 +353,9 @@ class _EventFormScreenState extends State<EventFormScreen> {
           const SectionLabel('場所（任意）'),
           TextField(
             controller: _locationCtrl,
+            maxLength: EventFormScreen.locationMaxLength,
             style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
-            decoration: const InputDecoration(hintText: '例: 新江ノ島水族館'),
+            decoration: const InputDecoration(hintText: '例: 新江ノ島水族館', counterText: ''),
           ),
           const SizedBox(height: 16),
 
@@ -356,6 +363,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
           TextField(
             controller: _memoCtrl,
             maxLines: 3,
+            maxLength: EventFormScreen.memoMaxLength,
             style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
             decoration: const InputDecoration(hintText: 'メモを書く...'),
           ),
