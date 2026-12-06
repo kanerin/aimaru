@@ -255,6 +255,21 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('タイトル入力欄は上限を超える文字数を入力できない', (tester) async {
+      await seed();
+      await tester.pumpWidget(wrapWithService());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('記念日を編集'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byType(TextField), 'あ' * (AnniversaryHubScreen.titleMaxLength + 30));
+      await tester.pump();
+
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text.length,
+          AnniversaryHubScreen.titleMaxLength);
+    });
+
     testWidgets('編集をキャンセルすると何も変わらない', (tester) async {
       final item = await seed();
       await tester.pumpWidget(wrapWithService(

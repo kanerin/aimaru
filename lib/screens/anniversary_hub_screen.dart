@@ -16,6 +16,9 @@ import '../widgets/next_meeting_card.dart';
 // メニューからすぐ開けるようにした。設定画面からはこれらのセクションを
 // 削除し、ここへ一本化している。
 class AnniversaryHubScreen extends StatefulWidget {
+  // 記念日タイトルの上限。カードや一覧に出るので、長すぎるとレイアウトを崩す。
+  static const titleMaxLength = 50;
+
   final String coupleId;
 
   // テスト用の注入ポイント。未指定時は本番のサービス/DatePicker/現在時刻を使う。
@@ -110,6 +113,7 @@ class _AnniversaryHubScreenState extends State<AnniversaryHubScreen> {
         content: TextField(
           controller: controller,
           autofocus: true,
+          maxLength: AnniversaryHubScreen.titleMaxLength,
           style: const TextStyle(color: AppColors.textPrimary),
           decoration: const InputDecoration(hintText: '例: プロポーズ記念日'),
         ),
