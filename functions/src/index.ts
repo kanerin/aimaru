@@ -50,6 +50,7 @@ import {
 } from "./budget_notification_logic";
 import { cleanupLeftoverSoloCouples, deleteCoupleData } from "./couple_cleanup";
 import { prepareDailyQuestion } from "./daily_question_generation";
+import { runAllSteps } from "./run_steps";
 import {
   QuestionReminderMember,
   resolveQuestionReminderTargets,
@@ -488,9 +489,15 @@ export const sendReminders = onSchedule(
   { schedule: `every ${CHECK_INTERVAL_MINUTES} minutes`, timeZone: "Asia/Tokyo" },
   async () => {
     const nowMs = Date.now();
-    await processOneTimeEvents(nowMs);
-    await processRecurringEvents(nowMs);
-    await processAnniversaryReminders(nowMs);
+    // 3処理は独立しているので、1つが落ちても残りは回す（run_steps.ts参照）。
+    await runAllSteps(
+      [
+        { name: "単発予定", run: () => processOneTimeEvents(nowMs) },
+        { name: "繰り返し予定", run: () => processRecurringEvents(nowMs) },
+        { name: "記念日", run: () => processAnniversaryReminders(nowMs) },
+      ],
+      (name, err) => logger.error(`リマインダー処理(${name})に失敗しました`, err),
+    );
   },
 );
 
