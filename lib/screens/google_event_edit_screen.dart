@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/models.dart';
+import 'event_form_screen.dart';
 import '../services/google_calendar_service.dart';
 import '../services/google_calendar_cache_service.dart';
 import '../utils/app_theme.dart';
@@ -223,8 +224,9 @@ class _GoogleEventEditScreenState extends State<GoogleEventEditScreen> {
           const SizedBox(height: 16),
           TextField(
             controller: _titleCtrl,
+            maxLength: EventFormScreen.titleMaxLength,
             style: const TextStyle(fontSize: 16, color: AppColors.textPrimary),
-            decoration: const InputDecoration(hintText: 'タイトル'),
+            decoration: const InputDecoration(hintText: 'タイトル', counterText: ''),
           ),
           const SizedBox(height: 20),
 
@@ -267,8 +269,9 @@ class _GoogleEventEditScreenState extends State<GoogleEventEditScreen> {
           const SectionLabel('場所（任意）'),
           TextField(
             controller: _locationCtrl,
+            maxLength: EventFormScreen.locationMaxLength,
             style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
-            decoration: const InputDecoration(hintText: '例: 新江ノ島水族館'),
+            decoration: const InputDecoration(hintText: '例: 新江ノ島水族館', counterText: ''),
           ),
           const SizedBox(height: 20),
 
@@ -276,8 +279,9 @@ class _GoogleEventEditScreenState extends State<GoogleEventEditScreen> {
           TextField(
             controller: _memoCtrl,
             maxLines: 3,
+            maxLength: EventFormScreen.memoMaxLength,
             style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
-            decoration: const InputDecoration(hintText: 'メモを書く...'),
+            decoration: const InputDecoration(hintText: 'メモを書く...', counterText: ''),
           ),
 
           const SizedBox(height: 28),
