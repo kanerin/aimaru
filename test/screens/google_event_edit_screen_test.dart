@@ -106,4 +106,25 @@ void main() {
     expect(results, [true]);
     expect(find.textContaining('反映は少し遅れる'), findsNothing);
   });
+
+  testWidgets('タイトル・場所・メモは上限を超えて入力できない', (tester) async {
+    await tester.pumpWidget(host(_FakeCalendarService(), <bool?>[]));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(3));
+    final title = fields.at(0);
+    final location = fields.at(1);
+    final memo = fields.at(2);
+    await tester.enterText(title, 'あ' * 150);
+    await tester.enterText(location, 'い' * 150);
+    await tester.enterText(memo, 'う' * 1200);
+    await tester.pump();
+
+    String textOf(Finder f) => tester.widget<TextField>(f).controller!.text;
+    expect(textOf(title).length, 100);
+    expect(textOf(location).length, 100);
+    expect(textOf(memo).length, 1000);
+  });
 }
