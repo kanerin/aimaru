@@ -1004,7 +1004,9 @@ GitHub Issueへ起票してrejected（out_of_scope）にする。人間がその
 
 2026-12-05、`NotificationService`の購読4本（`onMessage`・`onMessageOpenedApp`・`onTokenRefresh`・ログイン状態）が`onError`を持たず、ストリームがエラーを流すと拾い手のない非同期例外になる経路を直した（reduce-debt枠、本PR）。失敗は`debugPrint`に残し、以降の通知・トークン保存は続ける。`test/services/notification_service_test.dart`に2件追加した（`flutter analyze`・`flutter test`通過）。
 
-2026-12-07、`sendReminders`（15分間隔）が単発予定・繰り返し予定・記念日の3処理を単純に`await`で並べていたため、先頭の処理がFirestoreの一時障害などで例外になると、残りの繰り返し予定・記念日のリマインダーがその周期で一切送られない経路を直した（reduce-debt枠、本PR）。`functions/src/run_steps.ts`の`runAllSteps`で全処理を実行し、失敗は`logger.error`に処理名つきで残し、最後に最初の失敗を投げ直す（関数の実行は失敗として記録される）。`functions/src/run_steps.test.ts`に4件追加した（`npm run typecheck`・`npm test`（186件）通過）。同型で`processDailyQuestionReminder`は1カップルの読み出し失敗が全員分を止めるが、今回は見送った。
+2026-12-07、`sendReminders`（15分間隔）が単発予定・繰り返し予定・記念日の3処理を単純に`await`で並べていたため、先頭の処理がFirestoreの一時障害などで例外になると、残りの繰り返し予定・記念日のリマインダーがその周期で一切送られない経路を直した（reduce-debt枠、本PR）。`functions/src/run_steps.ts`の`runAllSteps`で全処理を実行し、失敗は`logger.error`に処理名つきで残し、最後に最初の失敗を投げ直す（関数の実行は失敗として記録される）。`functions/src/run_steps.test.ts`に4件追加した（`npm run typecheck`・`npm test`（186件）通過）。同型で`processDailyQuestionReminder`は1カップルの読み出し失敗が全員分を止めるが、今回は見送った（2026-12-08に対応済み、下記）。
+
+2026-12-08、`processDailyQuestionReminder`（毎晩20時の質問リマインダー）がカップルごとの読み出しを単純なループで回していたため、1カップルの読み出し失敗（不正データ・一時障害）で全カップルぶんのリマインドが送られない経路を直した（reduce-debt枠、本PR）。カップルごとに`runAllSteps`で独立して読み、失敗は`logger.error`にカップルIDつきで残し、読めたカップルへの送信を終えてから失敗を投げ直す。`functions/src/run_steps.test.ts`に1件追加した（`npm run typecheck`・`npm test`（187件）通過）。
 
 2026-09-10、`propose-feature.yml`の方針を「市場動向調査に基づく新機能の追加」から
 「既存機能のUX・完成度の磨き込み」へ転換した（ユーザー本人の指示）。2026-08-14の

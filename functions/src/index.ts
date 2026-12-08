@@ -514,31 +514,43 @@ async function processDailyQuestionReminder(nowMs: number): Promise<void> {
   // 送らず、全カップルぶんを集めてから1人1通に絞る
   // （resolveQuestionReminderTargets参照）。
   const members: Array<QuestionReminderMember & { coupleId: string; fcmToken?: string }> = [];
-  for (const coupleDoc of couplesSnap.docs) {
-    const memberIds: string[] = coupleDoc.data()?.memberIds ?? [];
-    const coupleMembers = await Promise.all(
-      memberIds.map(async (uid) => {
-        const [userSnap, answerSnap] = await Promise.all([
-          db.collection("users").doc(uid).get(),
-          db
-            .collection("couples")
-            .doc(coupleDoc.id)
-            .collection("questionAnswers")
-            .doc(`${dateKey}_${uid}`)
-            .get(),
-        ]);
-        const user = userSnap.data() as UserDoc | undefined;
-        return {
-          uid,
-          coupleId: coupleDoc.id,
-          fcmToken: user?.fcmToken,
-          answered: answerSnap.exists,
-          notifyOnDailyQuestion: !!user && user.notifyOnDailyQuestion !== false,
-        };
-      }),
-    );
-    members.push(...coupleMembers);
-  }
+  // 1カップルの読み出し失敗（不正データ・一時障害）で全カップルぶんの
+  // リマインドが止まらないよう、カップルごとに独立して集める。失敗した
+  // カップルは今回の対象から外れ、最後に失敗として投げ直される。
+  let readError: unknown;
+  await runAllSteps(
+    couplesSnap.docs.map((coupleDoc) => ({
+      name: `カップル ${coupleDoc.id}`,
+      run: async () => {
+        const memberIds: string[] = coupleDoc.data()?.memberIds ?? [];
+        const coupleMembers = await Promise.all(
+          memberIds.map(async (uid) => {
+            const [userSnap, answerSnap] = await Promise.all([
+              db.collection("users").doc(uid).get(),
+              db
+                .collection("couples")
+                .doc(coupleDoc.id)
+                .collection("questionAnswers")
+                .doc(`${dateKey}_${uid}`)
+                .get(),
+            ]);
+            const user = userSnap.data() as UserDoc | undefined;
+            return {
+              uid,
+              coupleId: coupleDoc.id,
+              fcmToken: user?.fcmToken,
+              answered: answerSnap.exists,
+              notifyOnDailyQuestion: !!user && user.notifyOnDailyQuestion !== false,
+            };
+          }),
+        );
+        members.push(...coupleMembers);
+      },
+    })),
+    (name, err) => logger.error(`質問リマインダーの読み出し(${name})に失敗しました`, err),
+  ).catch((err) => {
+    readError = err;
+  });
 
   const toRemind = resolveQuestionReminderTargets(members);
   for (const uid of toRemind) {
@@ -550,6 +562,9 @@ async function processDailyQuestionReminder(nowMs: number): Promise<void> {
       { type: "question", coupleId: member.coupleId },
     );
   }
+
+  // 読めたカップルへの送信を終えてから、失敗を関数の失敗として記録する。
+  if (readError !== undefined) throw readError;
 }
 
 export const sendDailyQuestionReminder = onSchedule(
