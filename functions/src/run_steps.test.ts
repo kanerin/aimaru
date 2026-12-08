@@ -61,3 +61,20 @@ describe("runAllSteps", () => {
     );
   });
 });
+
+describe("runAllSteps（カップルごとの読み出しのような動的な処理列）", () => {
+  it("途中の1件が失敗しても他は実行され、失敗した処理名だけがonErrorに渡る", async () => {
+    const done: string[] = [];
+    const errors: string[] = [];
+    const steps = ["c1", "c2", "c3"].map((id) => ({
+      name: `カップル ${id}`,
+      run: async () => {
+        if (id === "c2") throw new Error("bad data");
+        done.push(id);
+      },
+    }));
+    await assert.rejects(runAllSteps(steps, (name) => errors.push(name)), /bad data/);
+    assert.deepEqual(done, ["c1", "c3"]);
+    assert.deepEqual(errors, ["カップル c2"]);
+  });
+});
