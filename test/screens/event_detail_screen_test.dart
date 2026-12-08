@@ -242,6 +242,24 @@ void main() {
 
     await controller.close();
   });
+
+  testWidgets('コメント欄は上限を超える文字を入力できない', (tester) async {
+    final controller = StreamController<List<EventComment>>();
+    await tester.pumpWidget(wrap(controller.stream));
+    controller.add(const []);
+    await tester.pump();
+
+    await tester.enterText(
+        find.byType(TextField).last, 'あ' * (EventDetailScreen.commentMaxLength + 50));
+    await tester.pump();
+
+    final field = tester.widget<TextField>(find.byType(TextField).last);
+    expect(field.controller!.text.length, EventDetailScreen.commentMaxLength);
+    expect(find.text('${EventDetailScreen.commentMaxLength}/${EventDetailScreen.commentMaxLength}'),
+        findsNothing);
+
+    await controller.close();
+  });
 }
 
 class _ThrowingCommentService extends EventCommentService {

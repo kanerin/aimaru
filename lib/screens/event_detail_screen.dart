@@ -12,6 +12,9 @@ import '../widgets/image_load_error.dart';
 import 'event_form_screen.dart';
 
 class EventDetailScreen extends StatefulWidget {
+  // コメント1件の上限。ふたりの質問のコメント（QuestionCommentThread.maxLength）に揃える。
+  static const commentMaxLength = 500;
+
   final AimaruEvent event;
   final String coupleId;
   // テストからエラー/データを直接流し込むための注入ポイント。
@@ -377,9 +380,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         Expanded(
           child: TextField(
             controller: _commentCtrl,
+            maxLength: EventDetailScreen.commentMaxLength,
             style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
             decoration: const InputDecoration(
               hintText: 'コメントを入力...',
+              counterText: '',
               contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
             onSubmitted: (_) => _sendComment(),
