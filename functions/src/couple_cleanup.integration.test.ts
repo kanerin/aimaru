@@ -92,6 +92,30 @@ describe("残った自分だけのカップルの片付け", { skip: EMULATOR ? 
     assert.equal(await exists("couples/solo-b/events/e1"), true);
   });
 
+  it("1件の削除が失敗しても残りのカップルは片付け、失敗は投げ直す", async () => {
+    await seedCouple("pair", [USER_A, USER_B], "PAIR22");
+    await seedCouple("solo-a", [USER_A], "SOLOA2");
+    await seedCouple("solo-b", [USER_B], "SOLOB2");
+
+    // 先に処理されるカップルの削除だけを失敗させる。
+    let failedId: string | undefined;
+    const flaky = async (coupleId: string) => {
+      if (failedId === undefined) {
+        failedId = coupleId;
+        throw new Error("Storage一時障害");
+      }
+      await deleteCoupleData(db, bucket, coupleId);
+    };
+
+    await assert.rejects(() => cleanupLeftoverSoloCouples(db, flaky), /Storage一時障害/);
+
+    assert.ok(failedId);
+    const other = failedId === "solo-a" ? "solo-b" : "solo-a";
+    assert.equal(await exists(`couples/${failedId}`), true);
+    assert.equal(await exists(`couples/${other}`), false);
+    assert.equal(await exists("couples/pair"), true);
+  });
+
   it("deleteCoupleDataはサブコレクション・招待コード・写真をまとめて消し、他のカップルには触れない", async () => {
     await seedCouple("x", [USER_A, USER_B], "XXXX22");
     await seedCouple("y", [USER_C], "YYYY22");

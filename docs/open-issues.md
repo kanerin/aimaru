@@ -1008,6 +1008,8 @@ GitHub Issueへ起票してrejected（out_of_scope）にする。人間がその
 
 2026-12-08、`processDailyQuestionReminder`（毎晩20時の質問リマインダー）がカップルごとの読み出しを単純なループで回していたため、1カップルの読み出し失敗（不正データ・一時障害）で全カップルぶんのリマインドが送られない経路を直した（reduce-debt枠、本PR）。カップルごとに`runAllSteps`で独立して読み、失敗は`logger.error`にカップルIDつきで残し、読めたカップルへの送信を終えてから失敗を投げ直す。`functions/src/run_steps.test.ts`に1件追加した（`npm run typecheck`・`npm test`（187件）通過）。
 
+2026-12-09、`cleanupLeftoverSoloCouples`（毎朝4:30の残ったソロカップルの片付け）がカップルごとの読み出し・削除を単純なループで回していたため、1件の失敗（Storageの一時障害・不正データ）で残りの片付けが毎晩止まる経路を直した（reduce-debt枠、本PR）。カップルごとに独立して扱い、失敗は`logger.error`にカップルIDつきで残し、全件を試した後で失敗を投げ直す。`functions/src/couple_cleanup.integration.test.ts`に1件追加した（`npm run typecheck`・`npm test`（187件）・`npm run test:integration`（72件）通過）。
+
 2026-09-10、`propose-feature.yml`の方針を「市場動向調査に基づく新機能の追加」から
 「既存機能のUX・完成度の磨き込み」へ転換した（ユーザー本人の指示）。2026-08-14の
 自動実装化以降、この枠は買い物リスト・家事分担・共有日記・きょうの気分・ふたりの質問の

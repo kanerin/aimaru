@@ -60,28 +60,54 @@ export async function cleanupLeftoverSoloCouples(
   );
 
   const deleted: string[] = [];
+  let firstError: unknown;
+  let failedCount = 0;
   for (const { coupleId, uid } of leftovers) {
-    const ref = db.collection("couples").doc(coupleId);
-
-    // 一覧を読んでから今までの間に誰かが招待コードで参加していたら、
-    // もう自分だけのカップルではないので消さない。
-    const memberIds: string[] = (await ref.get()).data()?.memberIds ?? [];
-    if (memberIds.length !== 1 || memberIds[0] !== uid) continue;
-
-    const subcollections = await ref.listCollections();
-    const hasData = (
-      await Promise.all(subcollections.map(async (col) => !(await col.limit(1).get()).empty))
-    ).some(Boolean);
-    if (hasData) {
-      logger.warn(
-        `cleanupLeftoverSoloCouples: ${coupleId}（${uid}だけのカップル）にデータがあるため削除しません`,
-      );
-      continue;
+    // 1件の読み出し・削除の失敗（Storageの一時障害や不正データ）で、残りの
+    // カップルの片付けまで毎晩止まらないよう、カップルごとに独立して扱う。
+    try {
+      if (await cleanupOne(db, deleteCouple, coupleId, uid)) deleted.push(coupleId);
+    } catch (err) {
+      if (failedCount === 0) firstError = err;
+      failedCount++;
+      logger.error(`cleanupLeftoverSoloCouples: ${coupleId}の片付けに失敗しました`, err);
     }
-
-    await deleteCouple(coupleId);
-    logger.info(`cleanupLeftoverSoloCouples: ${uid}に残っていた${coupleId}を削除しました`);
-    deleted.push(coupleId);
+  }
+  // 失敗を握りつぶさず、全件を試した後で関数の実行を失敗として記録する。
+  if (failedCount > 0) {
+    throw firstError instanceof Error
+      ? firstError
+      : new Error(`cleanupLeftoverSoloCouples: ${failedCount}件の片付けに失敗しました`);
   }
   return deleted;
+}
+
+/** @returns 削除したらtrue */
+async function cleanupOne(
+  db: Firestore,
+  deleteCouple: (coupleId: string) => Promise<void>,
+  coupleId: string,
+  uid: string,
+): Promise<boolean> {
+  const ref = db.collection("couples").doc(coupleId);
+
+  // 一覧を読んでから今までの間に誰かが招待コードで参加していたら、
+  // もう自分だけのカップルではないので消さない。
+  const memberIds: string[] = (await ref.get()).data()?.memberIds ?? [];
+  if (memberIds.length !== 1 || memberIds[0] !== uid) return false;
+
+  const subcollections = await ref.listCollections();
+  const hasData = (
+    await Promise.all(subcollections.map(async (col) => !(await col.limit(1).get()).empty))
+  ).some(Boolean);
+  if (hasData) {
+    logger.warn(
+      `cleanupLeftoverSoloCouples: ${coupleId}（${uid}だけのカップル）にデータがあるため削除しません`,
+    );
+    return false;
+  }
+
+  await deleteCouple(coupleId);
+  logger.info(`cleanupLeftoverSoloCouples: ${uid}に残っていた${coupleId}を削除しました`);
+  return true;
 }
