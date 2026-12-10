@@ -611,6 +611,22 @@ void main() {
     });
   });
 
+  testWidgets('メッセージ入力欄は上限文字数を超える入力を受け付けない', (tester) async {
+    await tester.pumpWidget(wrap(
+      isActive: true,
+      messagesStreamOverride: Stream.value(const <ChatMessage>[]).asBroadcastStream(),
+      pinnedStreamOverride: Stream.value(const <ChatMessage>[]).asBroadcastStream(),
+    ));
+    await tester.pump();
+
+    final over = 'あ' * (ChatScreen.messageMaxLength + 50);
+    await tester.enterText(find.byType(TextField), over);
+    await tester.pump();
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text.length, ChatScreen.messageMaxLength);
+  });
+
   testWidgets('画像の選択が失敗しても例外にならず、案内を出す', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: ChatScreen(
