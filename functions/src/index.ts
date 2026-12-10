@@ -272,59 +272,67 @@ async function processOneTimeEvents(nowMs: number): Promise<void> {
     .where("date", "<=", lookaheadCutoff)
     .get();
 
-  for (const doc of snap.docs) {
-    const data = doc.data() as EventDoc;
-    if (data.recurring) continue;
-    if (data.deletedAt) continue;
+  // 1件の不正データ・書き込み失敗で、残りの予定のリマインダーが止まらないよう、
+  // ドキュメントごとに独立して処理する。失敗は最後に1つの失敗として投げ直される。
+  await runAllSteps(
+    snap.docs.map((doc) => ({
+      name: `単発予定 ${doc.ref.path}`,
+      run: async () => {
+        const data = doc.data() as EventDoc;
+        if (data.recurring) return;
+        if (data.deletedAt) return;
 
-    const eventMs = data.date.toDate().getTime();
+        const eventMs = data.date.toDate().getTime();
 
-    // 大きく過ぎた予定はクエリ肥大化を防ぐため片付ける
-    if (isStale(eventMs, nowMs)) {
-      await doc.ref.update({ reminded: true });
-      continue;
-    }
+        // 大きく過ぎた予定はクエリ肥大化を防ぐため片付ける
+        if (isStale(eventMs, nowMs)) {
+          await doc.ref.update({ reminded: true });
+          return;
+        }
 
-    const coupleId = doc.ref.parent.parent?.id;
-    if (!coupleId) continue;
-    const coupleSnap = await db.collection("couples").doc(coupleId).get();
-    const memberIds: string[] = coupleSnap.data()?.memberIds ?? [];
-    const notifiableMemberIds = visibleMemberIds(memberIds, data.createdBy, data.visibility);
-    const alreadyRemindedUids = new Set(data.remindedUids ?? []);
+        const coupleId = doc.ref.parent.parent?.id;
+        if (!coupleId) return;
+        const coupleSnap = await db.collection("couples").doc(coupleId).get();
+        const memberIds: string[] = coupleSnap.data()?.memberIds ?? [];
+        const notifiableMemberIds = visibleMemberIds(memberIds, data.createdBy, data.visibility);
+        const alreadyRemindedUids = new Set(data.remindedUids ?? []);
 
-    const members = await Promise.all(
-      notifiableMemberIds.map(async (uid) => {
-        const userSnap = await db.collection("users").doc(uid).get();
-        const user = userSnap.data() as UserDoc | undefined;
-        return {
-          uid,
-          fcmToken: user?.fcmToken,
-          alreadyReminded: alreadyRemindedUids.has(uid),
-          remindersEnabled: !!user && user.remindersEnabled !== false,
-          minutesBefore: resolveMinutesBefore(user?.reminderMinutesBefore),
-        };
-      }),
-    );
+        const members = await Promise.all(
+          notifiableMemberIds.map(async (uid) => {
+            const userSnap = await db.collection("users").doc(uid).get();
+            const user = userSnap.data() as UserDoc | undefined;
+            return {
+              uid,
+              fcmToken: user?.fcmToken,
+              alreadyReminded: alreadyRemindedUids.has(uid),
+              remindersEnabled: !!user && user.remindersEnabled !== false,
+              minutesBefore: resolveMinutesBefore(user?.reminderMinutesBefore),
+            };
+          }),
+        );
 
-    const { toRemind, fullySettled } = resolveReminderTargets(members, eventMs, nowMs);
+        const { toRemind, fullySettled } = resolveReminderTargets(members, eventMs, nowMs);
 
-    for (const uid of toRemind) {
-      const member = members.find((m) => m.uid === uid)!;
-      await sendFcm(
-        member.fcmToken,
-        "まもなく予定です",
-        `「${data.title}」が${formatRelative(member.minutesBefore)}にあります`,
-        { type: "reminder", coupleId, eventId: doc.id },
-      );
-    }
+        for (const uid of toRemind) {
+          const member = members.find((m) => m.uid === uid)!;
+          await sendFcm(
+            member.fcmToken,
+            "まもなく予定です",
+            `「${data.title}」が${formatRelative(member.minutesBefore)}にあります`,
+            { type: "reminder", coupleId, eventId: doc.id },
+          );
+        }
 
-    if (toRemind.length > 0 || fullySettled) {
-      await doc.ref.update({
-        remindedUids: [...alreadyRemindedUids, ...toRemind],
-        reminded: fullySettled,
-      });
-    }
-  }
+        if (toRemind.length > 0 || fullySettled) {
+          await doc.ref.update({
+            remindedUids: [...alreadyRemindedUids, ...toRemind],
+            reminded: fullySettled,
+          });
+        }
+      },
+    })),
+    (name, err) => logger.error(`リマインダー処理(${name})に失敗しました`, err),
+  );
 }
 
 // 毎年繰り返す予定（記念日など、recurring == true）のリマインダー
@@ -345,78 +353,86 @@ async function processRecurringEvents(nowMs: number): Promise<void> {
     .where("nextOccurrenceMs", "<=", lookaheadCutoff)
     .get();
 
-  for (const doc of snap.docs) {
-    const data = doc.data() as EventDoc;
-    if (data.deletedAt) continue;
+  // 1件の不正データ・書き込み失敗で、残りの予定のリマインダーが止まらないよう、
+  // ドキュメントごとに独立して処理する。失敗は最後に1つの失敗として投げ直される。
+  await runAllSteps(
+    snap.docs.map((doc) => ({
+      name: `繰り返し予定 ${doc.ref.path}`,
+      run: async () => {
+        const data = doc.data() as EventDoc;
+        if (data.deletedAt) return;
 
-    // 今年 or 来年のうち、直近の発生日を採用する
-    const occurrence = nextOccurrence(data.date.toDate(), nowMs);
-    const occurrenceYear = occurrence.getFullYear();
-    const occurrenceMs = occurrence.getTime();
+        // 今年 or 来年のうち、直近の発生日を採用する
+        const occurrence = nextOccurrence(data.date.toDate(), nowMs);
+        const occurrenceYear = occurrence.getFullYear();
+        const occurrenceMs = occurrence.getTime();
 
-    // 課題8フェーズ3（このクエリ自体を絞り込む）に備え、直近の発生時刻を
-    // nextOccurrenceMsへ書き戻しておく。全件走査は今回まだ変えておらず、
-    // このフィールドはまだクエリの絞り込みには使っていない（既存ドキュメントに
-    // 未設定のものが残っているため、絞り込むと過去分の通知が止まってしまう）。
-    const needsOccurrenceRefresh = data.nextOccurrenceMs?.toMillis() !== occurrenceMs;
+        // 課題8フェーズ3（このクエリ自体を絞り込む）に備え、直近の発生時刻を
+        // nextOccurrenceMsへ書き戻しておく。全件走査は今回まだ変えておらず、
+        // このフィールドはまだクエリの絞り込みには使っていない（既存ドキュメントに
+        // 未設定のものが残っているため、絞り込むと過去分の通知が止まってしまう）。
+        const needsOccurrenceRefresh = data.nextOccurrenceMs?.toMillis() !== occurrenceMs;
 
-    if (data.remindedYear === occurrenceYear) {
-      if (needsOccurrenceRefresh) {
-        await doc.ref.update({ nextOccurrenceMs: Timestamp.fromMillis(occurrenceMs) });
-      }
-      continue;
-    }
+        if (data.remindedYear === occurrenceYear) {
+          if (needsOccurrenceRefresh) {
+            await doc.ref.update({ nextOccurrenceMs: Timestamp.fromMillis(occurrenceMs) });
+          }
+          return;
+        }
 
-    const coupleId = doc.ref.parent.parent?.id;
-    if (!coupleId) continue;
-    const coupleSnap = await db.collection("couples").doc(coupleId).get();
-    const memberIds: string[] = coupleSnap.data()?.memberIds ?? [];
-    const notifiableMemberIds = visibleMemberIds(memberIds, data.createdBy, data.visibility);
+        const coupleId = doc.ref.parent.parent?.id;
+        if (!coupleId) return;
+        const coupleSnap = await db.collection("couples").doc(coupleId).get();
+        const memberIds: string[] = coupleSnap.data()?.memberIds ?? [];
+        const notifiableMemberIds = visibleMemberIds(memberIds, data.createdBy, data.visibility);
 
-    // remindedUids は発生年が変わったらリセットする（去年の送信済み記録を
-    // 今年の判定に持ち越さない）
-    const alreadyRemindedUids =
-      data.remindedUidsYear === occurrenceYear ? new Set(data.remindedUids ?? []) : new Set<string>();
+        // remindedUids は発生年が変わったらリセットする（去年の送信済み記録を
+        // 今年の判定に持ち越さない）
+        const alreadyRemindedUids =
+          data.remindedUidsYear === occurrenceYear ? new Set(data.remindedUids ?? []) : new Set<string>();
 
-    const members = await Promise.all(
-      notifiableMemberIds.map(async (uid) => {
-        const userSnap = await db.collection("users").doc(uid).get();
-        const user = userSnap.data() as UserDoc | undefined;
-        return {
-          uid,
-          fcmToken: user?.fcmToken,
-          alreadyReminded: alreadyRemindedUids.has(uid),
-          remindersEnabled: !!user && user.remindersEnabled !== false,
-          minutesBefore: resolveMinutesBefore(user?.reminderMinutesBefore),
-        };
-      }),
-    );
+        const members = await Promise.all(
+          notifiableMemberIds.map(async (uid) => {
+            const userSnap = await db.collection("users").doc(uid).get();
+            const user = userSnap.data() as UserDoc | undefined;
+            return {
+              uid,
+              fcmToken: user?.fcmToken,
+              alreadyReminded: alreadyRemindedUids.has(uid),
+              remindersEnabled: !!user && user.remindersEnabled !== false,
+              minutesBefore: resolveMinutesBefore(user?.reminderMinutesBefore),
+            };
+          }),
+        );
 
-    const { toRemind, fullySettled } = resolveReminderTargets(members, occurrenceMs, nowMs);
+        const { toRemind, fullySettled } = resolveReminderTargets(members, occurrenceMs, nowMs);
 
-    for (const uid of toRemind) {
-      const member = members.find((m) => m.uid === uid)!;
-      await sendFcm(
-        member.fcmToken,
-        "まもなく記念日です",
-        `「${data.title}」が${formatRelative(member.minutesBefore)}にあります`,
-        { type: "reminder", coupleId, eventId: doc.id },
-      );
-    }
+        for (const uid of toRemind) {
+          const member = members.find((m) => m.uid === uid)!;
+          await sendFcm(
+            member.fcmToken,
+            "まもなく記念日です",
+            `「${data.title}」が${formatRelative(member.minutesBefore)}にあります`,
+            { type: "reminder", coupleId, eventId: doc.id },
+          );
+        }
 
-    if (toRemind.length > 0 || fullySettled || needsOccurrenceRefresh) {
-      await doc.ref.update({
-        ...(toRemind.length > 0 || fullySettled
-          ? {
-              remindedUids: [...alreadyRemindedUids, ...toRemind],
-              remindedUidsYear: occurrenceYear,
-              remindedYear: fullySettled ? occurrenceYear : null,
-            }
-          : {}),
-        nextOccurrenceMs: Timestamp.fromMillis(occurrenceMs),
-      });
-    }
-  }
+        if (toRemind.length > 0 || fullySettled || needsOccurrenceRefresh) {
+          await doc.ref.update({
+            ...(toRemind.length > 0 || fullySettled
+              ? {
+                  remindedUids: [...alreadyRemindedUids, ...toRemind],
+                  remindedUidsYear: occurrenceYear,
+                  remindedYear: fullySettled ? occurrenceYear : null,
+                }
+              : {}),
+            nextOccurrenceMs: Timestamp.fromMillis(occurrenceMs),
+          });
+        }
+      },
+    })),
+    (name, err) => logger.error(`リマインダー処理(${name})に失敗しました`, err),
+  );
 }
 
 // 記念日タブ（AnniversaryHubScreen / couples/{coupleId}/anniversaries）の
@@ -433,56 +449,64 @@ async function processRecurringEvents(nowMs: number): Promise<void> {
 async function processAnniversaryReminders(nowMs: number): Promise<void> {
   const snap = await db.collectionGroup("anniversaries").get();
 
-  for (const doc of snap.docs) {
-    const data = doc.data() as AnniversaryDoc;
-    const occurrence = nextOccurrence(data.date.toDate(), nowMs);
-    const occurrenceYear = occurrence.getFullYear();
-    const occurrenceMs = occurrence.getTime();
+  // 1件の不正データ・書き込み失敗で、残りの記念日のリマインダーが止まらないよう、
+  // ドキュメントごとに独立して処理する。失敗は最後に1つの失敗として投げ直される。
+  await runAllSteps(
+    snap.docs.map((doc) => ({
+      name: `記念日 ${doc.ref.path}`,
+      run: async () => {
+        const data = doc.data() as AnniversaryDoc;
+        const occurrence = nextOccurrence(data.date.toDate(), nowMs);
+        const occurrenceYear = occurrence.getFullYear();
+        const occurrenceMs = occurrence.getTime();
 
-    if (data.remindedYear === occurrenceYear) continue;
+        if (data.remindedYear === occurrenceYear) return;
 
-    const coupleId = doc.ref.parent.parent?.id;
-    if (!coupleId) continue;
-    const coupleSnap = await db.collection("couples").doc(coupleId).get();
-    const memberIds: string[] = coupleSnap.data()?.memberIds ?? [];
+        const coupleId = doc.ref.parent.parent?.id;
+        if (!coupleId) return;
+        const coupleSnap = await db.collection("couples").doc(coupleId).get();
+        const memberIds: string[] = coupleSnap.data()?.memberIds ?? [];
 
-    const alreadyRemindedUids =
-      data.remindedUidsYear === occurrenceYear ? new Set(data.remindedUids ?? []) : new Set<string>();
+        const alreadyRemindedUids =
+          data.remindedUidsYear === occurrenceYear ? new Set(data.remindedUids ?? []) : new Set<string>();
 
-    const members = await Promise.all(
-      memberIds.map(async (uid) => {
-        const userSnap = await db.collection("users").doc(uid).get();
-        const user = userSnap.data() as UserDoc | undefined;
-        return {
-          uid,
-          fcmToken: user?.fcmToken,
-          alreadyReminded: alreadyRemindedUids.has(uid),
-          remindersEnabled: !!user && user.remindersEnabled !== false,
-          minutesBefore: 0,
-        };
-      }),
-    );
+        const members = await Promise.all(
+          memberIds.map(async (uid) => {
+            const userSnap = await db.collection("users").doc(uid).get();
+            const user = userSnap.data() as UserDoc | undefined;
+            return {
+              uid,
+              fcmToken: user?.fcmToken,
+              alreadyReminded: alreadyRemindedUids.has(uid),
+              remindersEnabled: !!user && user.remindersEnabled !== false,
+              minutesBefore: 0,
+            };
+          }),
+        );
 
-    const { toRemind, fullySettled } = resolveReminderTargets(members, occurrenceMs, nowMs);
+        const { toRemind, fullySettled } = resolveReminderTargets(members, occurrenceMs, nowMs);
 
-    for (const uid of toRemind) {
-      const member = members.find((m) => m.uid === uid)!;
-      await sendFcm(
-        member.fcmToken,
-        "記念日です",
-        `「${data.title}」を迎えました`,
-        { type: "anniversary", coupleId, anniversaryId: doc.id },
-      );
-    }
+        for (const uid of toRemind) {
+          const member = members.find((m) => m.uid === uid)!;
+          await sendFcm(
+            member.fcmToken,
+            "記念日です",
+            `「${data.title}」を迎えました`,
+            { type: "anniversary", coupleId, anniversaryId: doc.id },
+          );
+        }
 
-    if (toRemind.length > 0 || fullySettled) {
-      await doc.ref.update({
-        remindedUids: [...alreadyRemindedUids, ...toRemind],
-        remindedUidsYear: occurrenceYear,
-        remindedYear: fullySettled ? occurrenceYear : null,
-      });
-    }
-  }
+        if (toRemind.length > 0 || fullySettled) {
+          await doc.ref.update({
+            remindedUids: [...alreadyRemindedUids, ...toRemind],
+            remindedUidsYear: occurrenceYear,
+            remindedYear: fullySettled ? occurrenceYear : null,
+          });
+        }
+      },
+    })),
+    (name, err) => logger.error(`リマインダー処理(${name})に失敗しました`, err),
+  );
 }
 
 export const sendReminders = onSchedule(

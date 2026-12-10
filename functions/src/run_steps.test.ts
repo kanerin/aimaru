@@ -78,3 +78,26 @@ describe("runAllSteps（カップルごとの読み出しのような動的な�
     assert.deepEqual(errors, ["カップル c2"]);
   });
 });
+
+describe("runAllSteps（予定ごとのリマインダー処理）", () => {
+  it("先頭の予定の書き込みが失敗しても、後続の予定は処理され、早期returnもその予定だけで終わる", async () => {
+    const processed: string[] = [];
+    const errors: string[] = [];
+    const docs = [
+      { id: "e1", skip: false, fail: true },
+      { id: "e2", skip: true, fail: false },
+      { id: "e3", skip: false, fail: false },
+    ];
+    const steps = docs.map((d) => ({
+      name: `単発予定 ${d.id}`,
+      run: async () => {
+        if (d.skip) return; // 元のループの`continue`に相当
+        if (d.fail) throw new Error("update failed");
+        processed.push(d.id);
+      },
+    }));
+    await assert.rejects(runAllSteps(steps, (name) => errors.push(name)), /update failed/);
+    assert.deepEqual(processed, ["e3"]);
+    assert.deepEqual(errors, ["単発予定 e1"]);
+  });
+});
