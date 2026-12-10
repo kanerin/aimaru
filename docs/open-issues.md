@@ -1010,6 +1010,8 @@ GitHub Issueへ起票してrejected（out_of_scope）にする。人間がその
 
 2026-12-09、`cleanupLeftoverSoloCouples`（毎朝4:30の残ったソロカップルの片付け）がカップルごとの読み出し・削除を単純なループで回していたため、1件の失敗（Storageの一時障害・不正データ）で残りの片付けが毎晩止まる経路を直した（reduce-debt枠、本PR）。カップルごとに独立して扱い、失敗は`logger.error`にカップルIDつきで残し、全件を試した後で失敗を投げ直す。`functions/src/couple_cleanup.integration.test.ts`に1件追加した（`npm run typecheck`・`npm test`（187件）・`npm run test:integration`（72件）通過）。
 
+2026-12-10、`sendReminders`の3処理（`processOneTimeEvents`・`processRecurringEvents`・`processAnniversaryReminders`）の内側のドキュメントごとのループが、1件の不正データ（日付の欠落など）や書き込み失敗で例外になると、そこで関数全体が止まり、その周期の後続の予定・記念日のリマインダーがすべて届かない経路を直した（reduce-debt枠、本PR）。ドキュメントごとに`runAllSteps`で独立して処理し、失敗は`logger.error`に残して最後に投げ直す（関数の失敗として記録は残る）。`functions/src/run_steps.test.ts`に予定ごとの処理列のテストを追加した（`npm run typecheck`・`npm test`（188件）・`npm run test:integration`（72件）通過）。
+
 2026-09-10、`propose-feature.yml`の方針を「市場動向調査に基づく新機能の追加」から
 「既存機能のUX・完成度の磨き込み」へ転換した（ユーザー本人の指示）。2026-08-14の
 自動実装化以降、この枠は買い物リスト・家事分担・共有日記・きょうの気分・ふたりの質問の
