@@ -35,6 +35,10 @@ class ChatScreen extends StatefulWidget {
   // 写真選択（権限拒否などで例外になり得る）を差し替えるテスト用の注入ポイント。
   final Future<XFile?> Function()? pickImageOverride;
 
+  // メッセージ1件の上限。無制限だと貼り付けた長文が吹き出しを埋め尽くすため、
+  // 他の入力欄（質問コメントなど）と同様に上限を設ける。
+  static const messageMaxLength = 1000;
+
   const ChatScreen({
     super.key,
     required this.coupleId,
@@ -657,9 +661,11 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: TextField(
                   controller: _controller,
+                  maxLength: ChatScreen.messageMaxLength,
                   style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
                   decoration: const InputDecoration(
                     hintText: 'メッセージを入力...',
+                    counterText: '',
                     contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
                   onSubmitted: (_) => _send(),
