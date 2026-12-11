@@ -1012,6 +1012,8 @@ GitHub Issueへ起票してrejected（out_of_scope）にする。人間がその
 
 2026-12-10、`sendReminders`の3処理（`processOneTimeEvents`・`processRecurringEvents`・`processAnniversaryReminders`）の内側のドキュメントごとのループが、1件の不正データ（日付の欠落など）や書き込み失敗で例外になると、そこで関数全体が止まり、その周期の後続の予定・記念日のリマインダーがすべて届かない経路を直した（reduce-debt枠、本PR）。ドキュメントごとに`runAllSteps`で独立して処理し、失敗は`logger.error`に残して最後に投げ直す（関数の失敗として記録は残る）。`functions/src/run_steps.test.ts`に予定ごとの処理列のテストを追加した（`npm run typecheck`・`npm test`（188件）・`npm run test:integration`（72件）通過）。
 
+2026-12-11、`calendarFeed`（外部カレンダー購読の公開エンドポイント）が予定を単純なループで変換していたため、1件の不正データ（`date`欠落など）で`toDate()`が例外になるとフィード全体が500になり、購読中のカレンダーアプリが全予定を取得できなくなる経路を直した（reduce-debt枠、本PR）。変換を`calendar_feed_logic.ts`の`collectFeedEvents`に切り出し、壊れた予定は`logger.warn`に残して飛ばし、残りは返す。`calendar_feed_logic.test.ts`に3件追加した（`npm run typecheck`・`npm test`（191件）通過）。
+
 2026-09-10、`propose-feature.yml`の方針を「市場動向調査に基づく新機能の追加」から
 「既存機能のUX・完成度の磨き込み」へ転換した（ユーザー本人の指示）。2026-08-14の
 自動実装化以降、この枠は買い物リスト・家事分担・共有日記・きょうの気分・ふたりの質問の

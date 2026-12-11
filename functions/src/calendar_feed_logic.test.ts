@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   buildCalendarFeedUrl,
   buildIcsCalendar,
+  collectFeedEvents,
   escapeIcsText,
   FeedEvent,
   foldIcsLine,
@@ -197,5 +198,49 @@ describe("buildIcsCalendar", () => {
     for (const line of lines) {
       assert.ok(Buffer.byteLength(line, "utf8") <= 75, `line too long: ${line}`);
     }
+  });
+});
+
+describe("collectFeedEvents", () => {
+  const ts = (iso: string) => ({ toDate: () => new Date(iso) });
+
+  it("dateが無い不正な予定は飛ばし、残りは返す", () => {
+    const skipped: string[] = [];
+    const events = collectFeedEvents(
+      [
+        { id: "bad", data: { title: "壊れた", createdBy: "a" } },
+        { id: "ok", data: { title: "正常", createdBy: "a", date: ts("2026-12-24T10:00:00Z") } },
+      ],
+      "a",
+      (id) => skipped.push(id),
+    );
+    assert.deepEqual(events.map((e) => e.id), ["ok"]);
+    assert.deepEqual(skipped, ["bad"]);
+  });
+
+  it("toDateが例外になる予定も飛ばす", () => {
+    const skipped: string[] = [];
+    const events = collectFeedEvents(
+      [{ id: "x", data: { title: "t", createdBy: "a", date: { toDate: () => { throw new Error("boom"); } } } }],
+      "a",
+      (id) => skipped.push(id),
+    );
+    assert.equal(events.length, 0);
+    assert.deepEqual(skipped, ["x"]);
+  });
+
+  it("削除済みと他人のprivate予定は除外し、読み飛ばしにも数えない", () => {
+    const skipped: string[] = [];
+    const events = collectFeedEvents(
+      [
+        { id: "del", data: { title: "t", createdBy: "a", date: ts("2026-12-24T10:00:00Z"), deletedAt: ts("2026-12-01T00:00:00Z") } },
+        { id: "priv", data: { title: "t", createdBy: "b", visibility: "private", date: ts("2026-12-24T10:00:00Z") } },
+        { id: "mine", data: { title: "t", createdBy: "a", visibility: "private", date: ts("2026-12-24T10:00:00Z") } },
+      ],
+      "a",
+      (id) => skipped.push(id),
+    );
+    assert.deepEqual(events.map((e) => e.id), ["mine"]);
+    assert.deepEqual(skipped, []);
   });
 });
