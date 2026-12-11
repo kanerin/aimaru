@@ -48,6 +48,53 @@ export interface FeedEvent {
   memo?: string | null;
 }
 
+interface FeedSourceDoc {
+  title?: string;
+  date?: { toDate(): Date } | null;
+  endDate?: { toDate(): Date } | null;
+  createdBy?: string;
+  recurring?: boolean;
+  allDay?: boolean;
+  location?: string | null;
+  memo?: string | null;
+  deletedAt?: unknown;
+  visibility?: string;
+}
+
+/**
+ * Firestoreの予定ドキュメント群から、購読者に見せるFeedEventだけを取り出す。
+ * 1件の不正データ（dateが無い等）で`toDate()`が例外になると、フィード全体が
+ * 500になり購読中のカレンダーアプリが全予定を取得できなくなる。壊れた1件は
+ * onSkipへ渡して飛ばし、残りは返す。
+ */
+export function collectFeedEvents(
+  docs: ReadonlyArray<{ id: string; data: FeedSourceDoc }>,
+  ownerUid: string,
+  onSkip: (id: string, err: unknown) => void,
+): FeedEvent[] {
+  const events: FeedEvent[] = [];
+  for (const { id, data } of docs) {
+    try {
+      if (data.deletedAt) continue;
+      if (!isVisibleToFeedOwner(data.visibility, data.createdBy ?? "", ownerUid)) continue;
+      if (!data.date) throw new Error("dateがありません");
+      events.push({
+        id,
+        title: data.title ?? "",
+        start: data.date.toDate(),
+        end: data.endDate ? data.endDate.toDate() : null,
+        allDay: !!data.allDay,
+        recurring: !!data.recurring,
+        location: data.location ?? null,
+        memo: data.memo ?? null,
+      });
+    } catch (err) {
+      onSkip(id, err);
+    }
+  }
+  return events;
+}
+
 function pad(n: number, len = 2): string {
   return n.toString().padStart(len, "0");
 }

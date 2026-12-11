@@ -20,9 +20,9 @@ import {
 import {
   buildCalendarFeedUrl,
   buildIcsCalendar,
+  collectFeedEvents,
   FeedEvent,
   generateFeedToken,
-  isVisibleToFeedOwner,
 } from "./calendar_feed_logic";
 import { TRASH_RETENTION_MS } from "./trash_logic";
 import {
@@ -1032,25 +1032,14 @@ export const calendarFeed = onRequest(async (req, res) => {
     .limit(1)
     .get();
 
-  const feedEvents: FeedEvent[] = [];
+  let feedEvents: FeedEvent[] = [];
   if (!coupleSnap.empty) {
     const eventsSnap = await coupleSnap.docs[0].ref.collection("events").get();
-    for (const doc of eventsSnap.docs) {
-      const data = doc.data() as CalendarFeedEventDoc;
-      if (data.deletedAt) continue;
-      if (!isVisibleToFeedOwner(data.visibility, data.createdBy, uid)) continue;
-
-      feedEvents.push({
-        id: doc.id,
-        title: data.title,
-        start: data.date.toDate(),
-        end: data.endDate ? data.endDate.toDate() : null,
-        allDay: !!data.allDay,
-        recurring: !!data.recurring,
-        location: data.location ?? null,
-        memo: data.memo ?? null,
-      });
-    }
+    feedEvents = collectFeedEvents(
+      eventsSnap.docs.map((doc) => ({ id: doc.id, data: doc.data() as CalendarFeedEventDoc })),
+      uid,
+      (id, err) => logger.warn(`カレンダーフィード: 予定${id}を読み飛ばしました`, err),
+    );
   }
 
   res.set("Content-Type", "text/calendar; charset=utf-8");
