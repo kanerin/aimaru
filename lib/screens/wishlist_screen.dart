@@ -5,6 +5,7 @@ import '../services/wishlist_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/circular_action_button.dart';
 import '../widgets/confirm_delete_dialog.dart';
+import '../widgets/load_error_view.dart';
 
 // ── ほしいものリスト ──────────────────────────────────
 // 市場調査（propose-feature）でカップル・夫婦向けアプリのレビュー記事に
@@ -56,10 +57,21 @@ class _WishlistScreenState extends State<WishlistScreen> {
   final _textController = TextEditingController();
   final _urlController = TextEditingController();
 
-  late final Stream<List<WishlistItem>> _itemsStream =
+  late Stream<List<WishlistItem>> _itemsStream = _buildItemsStream();
+  late Stream<Set<String>> _reservedIdsStream = _buildReservedIdsStream();
+
+  Stream<List<WishlistItem>> _buildItemsStream() =>
       widget.itemsStreamOverride ?? _service.watchItems(widget.coupleId);
-  late final Stream<Set<String>> _reservedIdsStream =
+  Stream<Set<String>> _buildReservedIdsStream() =>
       widget.reservedIdsStreamOverride ?? _service.watchMyReservedItemIds(widget.coupleId);
+
+  // 一時的な通信エラーで止まったストリームを張り直す（エラー表示の「再読み込み」）。
+  int _loadAttempt = 0;
+  void _retryLoad() => setState(() {
+    _itemsStream = _buildItemsStream();
+    _reservedIdsStream = _buildReservedIdsStream();
+    _loadAttempt++; // 同じStreamが返っても購読し直させる
+  });
 
   String get _uid => widget.currentUidOverride ?? FirebaseAuth.instance.currentUser!.uid;
 
@@ -139,16 +151,13 @@ class _WishlistScreenState extends State<WishlistScreen> {
         children: [
           Expanded(
             child: StreamBuilder<List<WishlistItem>>(
+              key: ValueKey(_loadAttempt),
               stream: _itemsStream,
               builder: (context, itemsSnap) {
                 // hasDataだけを見ていると、権限エラー等でストリームがエラーに
                 // 落ちたときに無限ローディングのまま固まる。
                 if (itemsSnap.hasError) {
-                  return const Center(
-                    child: Text('読み込みに失敗しました\nしばらくしてから開き直してください',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.6)),
-                  );
+                  return LoadErrorView(onRetry: _retryLoad);
                 }
                 if (!itemsSnap.hasData) {
                   return Center(child: CircularProgressIndicator(color: appAccent(context)));

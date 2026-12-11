@@ -64,6 +64,26 @@ void main() {
     await controller.close();
   });
 
+  testWidgets('エラー表示の「再読み込み」でストリームを張り直し、データが来れば一覧に戻る', (tester) async {
+    final controller = StreamController<List<WishlistItem>>.broadcast();
+    await tester.pumpWidget(wrap(controller.stream));
+
+    controller.addError(Exception('unavailable'));
+    await tester.pump();
+    expect(find.text('再読み込み'), findsOneWidget);
+
+    await tester.tap(find.text('再読み込み'));
+    await tester.pump();
+    expect(find.textContaining('読み込みに失敗'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    controller.add([]);
+    await tester.pump();
+    expect(find.textContaining('まだほしいものリストは空'), findsOneWidget);
+
+    await controller.close();
+  });
+
   testWidgets('データが無ければ空表示になる', (tester) async {
     final controller = StreamController<List<WishlistItem>>();
     await tester.pumpWidget(wrap(controller.stream));
