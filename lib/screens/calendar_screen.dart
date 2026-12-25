@@ -77,7 +77,10 @@ class CalendarScreen extends StatefulWidget {
   State<CalendarScreen> createState() => _CalendarScreenState();
 }
 
-class _CalendarScreenState extends State<CalendarScreen> {
+// Google予定の同期結果。skippedは設定オフ・同期済み・より新しい同期に譲った場合。
+enum _GcalSyncResult { done, failed, skipped }
+
+class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObserver {
   // 各サービスは生成時にFirebaseFirestore.instance等へ即座に触れるため、
   // override付きのテストではFirebase初期化なしに動けるよう、実際に使うときまで
   // 生成を遅らせる（todos_screen.dartの_todoServiceと同じ設計）。
@@ -123,6 +126,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
   StreamSubscription<Map<String, List<GCalEventSummary>>>? _gcalSub;
   Map<DateTime, List<_GcalEntry>> _gcalByDate = {};
   DateTime? _gcalSyncedMonth;
+  // 最後に同期できた時刻。復帰のたびに連続で取りに行かないための間隔制限に使う。
+  DateTime? _gcalLastSyncedAt;
+  static const _gcalResumeInterval = Duration(minutes: 1);
+  int _gcalSyncSeq = 0;
+  String? _gcalSyncError;
+  bool _gcalRefreshing = false;
+
+  DateTime _now() => (widget.nowOverride ?? DateTime.now)();
 
   Map<String, _Member> _members = {};
 
@@ -159,7 +170,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   void initState() {
     super.initState();
-    final now = (widget.nowOverride ?? DateTime.now)();
+    WidgetsBinding.instance.addObserver(this);
+    final now = _now();
     _focusedDay  = now;
     _selectedDay = now;
     _initGoogleCalendar();
@@ -169,6 +181,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _gcalSub?.cancel();
     _budgetSub?.cancel();
     super.dispose();
@@ -278,25 +291,76 @@ class _CalendarScreenState extends State<CalendarScreen> {
     await _syncGoogleCalendarForMonth(_focusedDay);
   }
 
-  Future<void> _syncGoogleCalendarForMonth(DateTime month) async {
-    if (!_showGoogleCalendar) return;
+  // force: 同じ月でも取り直す（アプリ復帰時・更新ボタン）。
+  Future<_GcalSyncResult> _syncGoogleCalendarForMonth(DateTime month, {bool force = false}) async {
+    if (!_showGoogleCalendar) return _GcalSyncResult.skipped;
     final monthKey = DateTime(month.year, month.month);
-    if (_gcalSyncedMonth == monthKey) return;
+    if (!force && _gcalSyncedMonth == monthKey) return _GcalSyncResult.skipped;
     _gcalSyncedMonth = monthKey;
+    final seq = ++_gcalSyncSeq;
 
     // 前後1ヶ月ぶんも合わせて取得しておくと月送り直後も表示が揃う
     final start = DateTime(month.year, month.month - 1, 1);
     final end   = DateTime(month.year, month.month + 2, 0, 23, 59);
     // Googleの認証切れ・オフライン・Firestoreの権限エラーはここで起こり得る。
     // 呼び出し元（initState・月送り）は結果を待たないので、握らないと拾い手の
-    // ない非同期例外になる。失敗したら同期済みの印を戻し、次の月送りで再試行する。
+    // ない非同期例外になる。失敗したら同期済みの印を戻し、次の機会に再試行する。
     try {
       final events = await _googleCalendar.fetchEvents(start: start, end: end);
+      // 待っている間に別の同期が始まっていたら、古い結果で上書きしない。
+      if (!mounted || seq != _gcalSyncSeq || !_showGoogleCalendar) return _GcalSyncResult.skipped;
       await _googleCalendarCache.pushMyEvents(widget.coupleId, events);
+      _gcalLastSyncedAt = _now();
+      return _GcalSyncResult.done;
     } catch (e) {
       debugPrint('[Googleカレンダーの同期に失敗] $e');
-      if (_gcalSyncedMonth == monthKey) _gcalSyncedMonth = null;
+      if (seq != _gcalSyncSeq) return _GcalSyncResult.skipped;
+      _gcalSyncedMonth = null;
+      _gcalSyncError = e is GCalFetchException ? e.message : null;
+      return _GcalSyncResult.failed;
     }
+  }
+
+  // ホームのIndexedStackがこの画面を保持し続けるため、復帰時に取り直さないと
+  // Google側で追加した予定がアプリを終了するまで出てこない。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncGoogleCalendarOnResume();
+  }
+
+  Future<void> _syncGoogleCalendarOnResume() async {
+    if (!_showGoogleCalendar) return;
+    final last = _gcalLastSyncedAt;
+    if (last != null && _now().difference(last) < _gcalResumeInterval) return;
+    // 設定画面で表示をオフにした直後はこの画面の値がまだ古い。確かめずに同期すると、
+    // 消したはずの自分の予定をパートナーと共有するキャッシュへ書き戻してしまう。
+    try {
+      if (!await _settingsService.getShowGoogleCalendar()) return;
+    } catch (e) {
+      debugPrint('[Googleカレンダー表示設定の読み込みに失敗] $e');
+      return;
+    }
+    if (!mounted) return;
+    await _syncGoogleCalendarForMonth(_focusedDay, force: true);
+  }
+
+  Future<void> _refreshGoogleCalendar() async {
+    if (_gcalRefreshing) return;
+    setState(() => _gcalRefreshing = true);
+    final result = await _syncGoogleCalendarForMonth(_focusedDay, force: true);
+    if (!mounted) return;
+    setState(() => _gcalRefreshing = false);
+
+    final message = switch (result) {
+      _GcalSyncResult.done => 'Googleカレンダーの予定を更新しました',
+      _GcalSyncResult.failed =>
+        'Googleカレンダーを更新できませんでした。${_gcalSyncError ?? 'しばらくしてからもう一度お試しください'}',
+      _GcalSyncResult.skipped => null,
+    };
+    if (message == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   // このアプリからGoogleカレンダーに同期した予定のGoogle側IDの集合。
@@ -413,6 +477,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
       appBar: AppBar(
         title: const Text('カレンダー'),
         actions: [
+          if (_showGoogleCalendar)
+            IconButton(
+              tooltip: 'Googleカレンダーを更新',
+              icon: _gcalRefreshing
+                  ? const SizedBox(
+                      width: 18, height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.textSecond),
+                    )
+                  : const Icon(Icons.sync, color: AppColors.textSecond),
+              onPressed: _gcalRefreshing ? null : _refreshGoogleCalendar,
+            ),
           IconButton(
             tooltip: '予定を検索',
             icon: const Icon(Icons.search, color: AppColors.textSecond),

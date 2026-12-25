@@ -26,6 +26,15 @@ DateTime allDayEndExclusive({required DateTime start, required DateTime lastDay}
   return next.isAfter(startDay) ? next : startDay.add(const Duration(days: 1));
 }
 
+// Googleカレンダーの予定を取得できなかったことを表す。messageは画面にそのまま出せる文言。
+class GCalFetchException implements Exception {
+  final String message;
+  const GCalFetchException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 // ── Googleカレンダーへの書き込み結果 ──────────────────
 // 失敗理由を画面まで運ぶ。握り潰すと「消えないのに成功に見える」状態になる。
 class GCalResult {
@@ -40,12 +49,21 @@ class GCalResult {
 // auth_service.dart の GoogleSignIn と同じスコープ（email + calendar.events）で
 // インスタンス化することで、ログイン時に許可された同一セッションを利用する。
 class GoogleCalendarService {
+  // apiOverrideはテストからGoogle通信の失敗経路を確かめるための注入口。
+  GoogleCalendarService({Future<gcal.CalendarApi?> Function()? apiOverride})
+      : _apiOverride = apiOverride;
+
+  final Future<gcal.CalendarApi?> Function()? _apiOverride;
+
   final _googleSignIn = GoogleSignIn(scopes: [
     'email',
     gcal.CalendarApi.calendarEventsScope,
   ]);
 
   Future<gcal.CalendarApi?> _api() async {
+    final override = _apiOverride;
+    if (override != null) return override();
+
     var account = _googleSignIn.currentUser;
     account ??= await _googleSignIn.signInSilently();
     if (account == null) return null;
@@ -168,15 +186,26 @@ class GoogleCalendarService {
     return s.length > 160 ? '${s.substring(0, 160)}…' : s;
   }
 
+  String _describeFetchError(Object error) {
+    final s = error.toString();
+    if (s.contains('401') || s.contains('invalid_grant') || s.contains('unauthenticated')) {
+      return 'Googleの認証が切れています。設定から連携し直してください';
+    }
+    return '通信環境を確認して、もう一度お試しください';
+  }
+
   // ── 指定期間のGoogleカレンダーの予定を取得（表示用）──
+  // 取得できなかったときは空リストではなくGCalFetchExceptionを投げる。
+  // 呼び出し元は結果でキャッシュを丸ごと上書きするため、失敗を「予定0件」と
+  // 区別できないと、オフラインや認証切れのたびに2人の画面からGoogle予定が消える。
   Future<List<GCalEventSummary>> fetchEvents({
     required DateTime start,
     required DateTime end,
   }) async {
-    final api = await _api();
-    if (api == null) return [];
-
     try {
+      final api = await _api();
+      if (api == null) throw const GCalFetchException(kGCalNotSignedIn);
+
       final result = await api.events.list(
         'primary',
         timeMin: start.toUtc(),
@@ -203,8 +232,10 @@ class GoogleCalendarService {
           memo:     e.description,
         );
       }).toList();
-    } catch (_) {
-      return [];
+    } on GCalFetchException {
+      rethrow;
+    } catch (e) {
+      throw GCalFetchException(_describeFetchError(e));
     }
   }
 

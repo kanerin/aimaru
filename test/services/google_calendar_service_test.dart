@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:googleapis/calendar/v3.dart' as gcal;
 
 import 'package:aimaru/services/google_calendar_service.dart';
 
@@ -9,6 +10,29 @@ import 'package:aimaru/services/google_calendar_service.dart';
 //   そのまま表示すると9時間ずれていた
 // - 終日の end.date は排他的（翌日）で、アプリ内の「最終日」とずれる
 void main() {
+  // 失敗を空リストで返すと、呼び出し元がキャッシュを0件で上書きして
+  // 2人の画面からGoogle予定が消える。必ず例外で伝わることを固定する。
+  group('fetchEventsの失敗', () {
+    final start = DateTime(2026, 8, 1);
+    final end = DateTime(2026, 9, 1);
+
+    test('Googleに未接続なら空リストではなく例外を投げる', () async {
+      final service = GoogleCalendarService(apiOverride: () async => null);
+      await expectLater(
+        service.fetchEvents(start: start, end: end),
+        throwsA(isA<GCalFetchException>().having((e) => e.message, 'message', kGCalNotSignedIn)),
+      );
+    });
+
+    test('通信に失敗したら空リストではなく例外を投げる', () async {
+      final service = GoogleCalendarService(apiOverride: () async => _FailingCalendarApi());
+      await expectLater(
+        service.fetchEvents(start: start, end: end),
+        throwsA(isA<GCalFetchException>()),
+      );
+    });
+  });
+
   group('normalizeGCalDateTime', () {
     test('時刻付きはローカル時刻へ直す', () {
       // Googleは 2026-08-14T19:00:00+09:00 を UTC 10:00 として返す
@@ -87,4 +111,9 @@ void main() {
       expect(result, DateTime(2026, 9, 1));
     });
   });
+}
+
+class _FailingCalendarApi extends Fake implements gcal.CalendarApi {
+  @override
+  gcal.EventsResource get events => throw Exception('network');
 }
