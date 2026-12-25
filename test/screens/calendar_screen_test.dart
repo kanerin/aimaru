@@ -43,6 +43,7 @@ void main() {
     GoogleCalendarService? googleCalendarServiceOverride,
     GoogleCalendarCacheService? googleCalendarCacheServiceOverride,
     Stream<BudgetPlan?>? activeBudgetPlanStream,
+    DateTime Function()? clock,
   }) =>
       MaterialApp(
         navigatorObservers: observer != null ? [observer] : [],
@@ -57,7 +58,7 @@ void main() {
           googleCalendarServiceOverride: googleCalendarServiceOverride,
           googleCalendarCacheServiceOverride: googleCalendarCacheServiceOverride,
           currentUidOverride: meUid,
-          nowOverride: () => today,
+          nowOverride: clock ?? (() => today),
           activeBudgetPlanStreamOverride: activeBudgetPlanStream,
         ),
       );
@@ -340,6 +341,111 @@ void main() {
     await controller.close();
   });
 
+  group('Googleカレンダーの再取得', () {
+    late _CountingGoogleCalendarService google;
+    late DateTime now;
+    late StreamController<Map<DateTime, List<AimaruEvent>>> controller;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({'show_google_calendar': true});
+      google = _CountingGoogleCalendarService();
+      now = today;
+      controller = StreamController<Map<DateTime, List<AimaruEvent>>>();
+    });
+
+    GCalEventSummary googleEvent(String title) => GCalEventSummary(
+          id: title,
+          title: title,
+          start: today,
+          end: today.add(const Duration(hours: 1)),
+          allDay: false,
+        );
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpWidget(wrap(
+        controller.stream,
+        clock: () => now,
+        googleCalendarServiceOverride: google,
+        googleCalendarCacheServiceOverride: GoogleCalendarCacheService(firestore: db, uid: meUid),
+      ));
+      controller.add({});
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> resume(WidgetTester tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('アプリに戻ると同じ月でも取り直し、Google側で足した予定が出る', (tester) async {
+      await open(tester);
+      expect(google.calls, 1);
+
+      google.events = [googleEvent('歯医者')];
+      now = now.add(const Duration(minutes: 2));
+      await resume(tester);
+
+      expect(google.calls, 2);
+      expect(find.textContaining('歯医者'), findsOneWidget);
+      await controller.close();
+    });
+
+    testWidgets('直前に同期したばかりなら復帰しても取り直さない', (tester) async {
+      await open(tester);
+      now = now.add(const Duration(seconds: 30));
+      await resume(tester);
+
+      expect(google.calls, 1);
+      await controller.close();
+    });
+
+    testWidgets('表示設定がオフに変わっていたら復帰しても書き戻さない', (tester) async {
+      await open(tester);
+      SharedPreferences.setMockInitialValues({'show_google_calendar': false});
+      now = now.add(const Duration(minutes: 2));
+      await resume(tester);
+
+      expect(google.calls, 1);
+      await controller.close();
+    });
+
+    testWidgets('更新ボタンは間隔に関係なく取り直し、完了を知らせる', (tester) async {
+      await open(tester);
+      google.events = [googleEvent('歯医者')];
+      await tester.tap(find.byIcon(Icons.sync));
+      await tester.pumpAndSettle();
+
+      expect(google.calls, 2);
+      expect(find.textContaining('歯医者'), findsOneWidget);
+      expect(find.text('Googleカレンダーの予定を更新しました'), findsOneWidget);
+      await controller.close();
+    });
+
+    testWidgets('更新に失敗しても表示中のGoogle予定は消えず、理由を知らせる', (tester) async {
+      google.events = [googleEvent('歯医者')];
+      await open(tester);
+      expect(find.textContaining('歯医者'), findsOneWidget);
+
+      google.error = const GCalFetchException('通信環境を確認してください');
+      await tester.tap(find.byIcon(Icons.sync));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('歯医者'), findsOneWidget);
+      expect(find.textContaining('通信環境を確認してください'), findsOneWidget);
+      await controller.close();
+    });
+
+    testWidgets('Googleカレンダー表示がオフなら更新ボタンを出さない', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await open(tester);
+
+      expect(find.byIcon(Icons.sync), findsNothing);
+      expect(google.calls, 0);
+      await controller.close();
+    });
+  });
+
   group('家計の確定プランのボーナス表示', () {
     // 今日（8/20）支給のボーナスを持つ確定プラン
     BudgetPlan planWithBonusToday() => BudgetPlan(
@@ -432,6 +538,23 @@ class _FakeGoogleCalendarService extends GoogleCalendarService {
     required DateTime end,
   }) async =>
       [];
+}
+
+class _CountingGoogleCalendarService extends GoogleCalendarService {
+  int calls = 0;
+  List<GCalEventSummary> events = [];
+  Exception? error;
+
+  @override
+  Future<List<GCalEventSummary>> fetchEvents({
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    calls++;
+    final e = error;
+    if (e != null) throw e;
+    return events;
+  }
 }
 
 class _ThrowingGoogleCalendarService extends GoogleCalendarService {
